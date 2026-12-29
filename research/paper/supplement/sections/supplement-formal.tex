@@ -1,0 +1,78 @@
+\section{Details of the formal model}\label{app:formal}
+
+This supplement holds what Section~4 of the article summarizes: the assertions of the mandate model that hold by
+construction, the two later modules assertion by assertion, and the adversarial vectors case by case.
+
+\subsection{Assertions of the mandate model}
+
+Listing~\ref{lst:alloy-asserts} states the seven assertions and their scopes. The three that hold by construction
+are kept as consistency checks of the definitions rather than as theorems: a credential not in force permits
+nothing because \texttt{permitted} requires it (\texttt{Cascade}); a chain verifies exactly when every link was
+issuable because \texttt{chainOk} and \texttt{issuable} state the same rule, as the two library functions do by
+calling the same subset check (\texttt{IssuanceMatchesVerification}); and a mandate that may not delegate issues
+nothing (\texttt{NoPermissionNoIssue}).
+
+\lstinputlisting[caption={The assertions of \texttt{mandate.als} with the scope of each check (generated from the model file).},label={lst:alloy-asserts},basicstyle=\ttfamily\tiny]{figs/alloy-asserts.als}
+
+\subsection{The representative and time-stamp modules}
+
+A separate module, \texttt{representative.als}, models the form that remains after 2 March 2029, a company mandate
+signed by a representative's e-CPF alone. Acceptance implies the company's will under the same two premises as the
+co-signature, an accurate list and an e-CPF operated by its owner (\texttt{RepresentativeSound}), and each premise
+dropped gives a counterexample (\texttt{RepresentativeStaleList}, \texttt{RepresentativeLentECpf}). With no e-CNPJ
+there is no second signature, and the representative's certificate is the only one between the company and the
+mandate. A verifier that took the seal for a signature would accept whoever holds it
+(\texttt{SealAsSignatureIsCompanyWill}), the flaw found for the e-CNPJ above; the rule as implemented never
+accepts a seal and accepts nothing without a list, which holds by construction.
+
+Another module, \texttt{timestamp.als}, has one signature with three times, the time it was made, the time the
+credential declares and the time a token attests, and one certificate with the time its key was stolen and the
+time it was revoked. On the declared time, a signature made after the revocation is kept
+(\texttt{DeclaredTimeSound}, a counterexample). On the attested time, with an authority that stamps only what
+exists, what is kept was made before the revocation (\texttt{AttestedTimeSound}). The guarantee is the
+authority's, and without that premise the counterexample returns (\texttt{AttestedNeedsHonestAuthority}). As
+Section~4 of the article notes, the window between the theft of a key and the revocation stays open with the token:
+the thief signs and stamps inside it (\texttt{AttestedExcludesThief}, a counterexample).
+
+\subsection{Adversarial vectors, case by case}
+
+The instances that \texttt{adversarial.als} asks for are the following: for replay, the same signed request presented twice inside its window, presented again after it expired,
+presented before its creation beyond the clock tolerance, and presented exactly at the edges of the window; for
+status freshness, a CRL within the maximum age that does not list the certificate, a stale CRL, a fresh CRL that
+lists it, the residual window (revoked after \texttt{thisUpdate}) and a CRL exactly at the maximum age. For the
+co-signature, seven more commands: the co-signer in the verifier's list and over the same text, not in the list,
+over another text, absent, the person responsible named in the e-CNPJ with no list, and the two trust assumptions
+the library cannot see (a stale list, a lent e-CPF), which it must accept and the vector records as assumptions.
+Twenty instances of each of the sixteen commands, plus six hand-written cases outside the model's facts (a
+lifetime above the maximum, expiry before creation, replay across the clock tolerance, replay followed by expiry,
+a CRL stale by one second, a certificate revoked exactly at \texttt{thisUpdate}), give 326 vectors. One model time
+unit is 100~s in the replay vectors, so the model's tolerance of 3 and lifetime of 6 are the library's defaults of
+300~s and 600~s; and one hour in the freshness vectors.
+
+The test in the HTTP library signs one request with the vector's creation and expiry, presents it at each instant
+under a controlled clock, with and without the replay cache, and compares the answer and the error code
+(\texttt{KYA\_REQUEST\_REPLAYED}, \texttt{KYA\_SIGNATURE\_EXPIRED}, \texttt{KYA\_SIGNATURE\_NOT\_YET\_VALID},
+\texttt{KYA\_SIGNATURE\_TTL}); the test in the core library builds the CRL evidence of the vector and asks the
+freshness check; the co-signature test builds a self-issued company credential, adds (or not) an e-CPF
+co-signature and asks the company-will check with the vector's list or the person responsible named in the e-CNPJ. The libraries
+answer as the model on all 326 vectors, and the suite runs on every change. The HTTP verifier makes the
+company-will check a choice that the verifier has to state. In the transitional form the e-CNPJ alone is enough
+only for the verifier that says so, since the verifier is the party that bears the risk, and a credential signed by a representative
+is refused without the verifier's list.
+
+What cannot come from the model is the certificate itself, so a catalogue of twenty-three constructions completes
+H4 with a test PKI generated at run time: for the CRL, an impostor signing under the CA's own name, a CRL from
+another CA, a stale CRL, one byte flipped in a listed serial after signing (the attacker erasing a revocation),
+one byte flipped in the signature, a truncated CRL, random bytes, and a signature algorithm outside the verifier's
+set (RSA-PSS); for the certificate that signs the mandate, a chain under a root that is not among the anchors, an
+expired and a not-yet-valid certificate, an e-CPF in place of the e-CNPJ, a CNPJ different from the one the
+mandate claims, a signature over a text other than the challenge, a verifier with no anchors, random bytes in
+place of the signed message, and an electronic seal, in software and in hardware, in place of a signature
+certificate. Each construction names the answer the library must give, and the library gives it in all
+twenty-three. The representative module gives 140 further vectors, the first 20 instances of each of seven
+commands: a mandate accepted, refused because the signer is not in the list, signed another text, the verifier has
+no list or the signer is the seal, and accepted under each of the two premises the library cannot check. The
+time-stamp module gives 120 more, the first 20 instances of each of six commands, each with the answer the
+revocation rule must give on the declared time and on the attested one. The library answers as the model on all of
+them. That a token is authentic, stamps this signature and comes from a trusted authority is not in the model; it
+is tested by construction, with an authority built by the test suite.

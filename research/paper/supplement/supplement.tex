@@ -1,0 +1,20 @@
+% Supplementary material of the journal version: what was Appendix A until 29 Dec 2026, taken out of the article
+% to keep it within the 20 pages of JISA. Compile with XeLaTeX: latexmk -xelatex supplement.tex (target "revista-sup").
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\usepackage{color}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{listings}
+\lstset{basicstyle=\ttfamily\scriptsize,columns=fullflexible,keepspaces=true,breaklines=true,frame=single,framerule=0.3pt,xleftmargin=2pt,xrightmargin=2pt,aboveskip=4pt,belowskip=4pt}
+\renewcommand{\thesection}{S\arabic{section}}
+\title{Supplementary material\\[4pt]\large Mandates for AI agents with ICP-Brasil certificates: design, bounded formal analysis and six months of revocation measurement}
+\author{Marcel Fonseca Resende de Oliveira}
+\date{}
+\begin{document}
+\maketitle
+\input{sections/supplement-formal}
+\end{document}
