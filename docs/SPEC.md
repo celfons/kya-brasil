@@ -773,3 +773,34 @@ theft of a key and the revocation: the thief signs and stamps inside it (`Attest
 **Not covered.** The signing certificate reference inside the token (ESSCertID) is not compared; the token's nonce
 is not used, since the request is built without one; tokens were verified only against an authority built by the
 test suite, not one accredited by ICP-Brasil.
+
+## 24. Layered evidence of representation (D-48)
+
+Sections 21 and 22 accept a company mandate against the verifier's own list of representatives.
+No public Brazilian source proves, on its own, who represents a company and with what powers: the
+Receita's open QSA masks the CPF and lists no powers, Serpro's Consulta CNPJ is fresher and
+unmasked but shows no clause, and only the constitutive act in the commercial registry states
+joint signature and limits. Representation is therefore evidence with an origin, a date and an
+assurance level, not a boolean read from one source. The design, the layers and the suggested
+policy by value are in `docs/representative-evidence.md`.
+
+**Levels**, weakest first: `declared` (the verifier's own list), `qsa-public` (Receita open data;
+screening, not proof of powers), `serpro` (exact match, fresher, still no powers) and
+`registered-act` (act or certificate from the junta comercial, or RCPJ; powers, joint signature
+and limits).
+
+**Evaluation** (`evaluateRepresentativeEvidence` in core) is pure and fails closed. The verifier
+states `min_level`, `max_age_seconds`, `max_clock_skew_seconds`, `unknown_authority`
+(`"refuse"` or `"accept"`, for evidence that cannot state sole vs joint signature) and
+`joint_min_signers`; none has a default (D-32), and a policy that omits one is an error. The
+evidence carries the level, the CNPJ, whether the signer matches a representative in it, how many
+distinct representatives signed, the authority (`sole`, `joint` or `unknown`), when the source
+state was observed, and optionally the hash of the evidence package the caller holds. No CPF or
+name travels in it. The verdict is `ok`, the level reached, the evidence age and every refusal
+reason: level below the minimum, signer mismatch, stale or future evidence, unknown authority
+under `"refuse"`, joint signature with too few signers.
+
+**Fetching is the caller's.** The core never calls the Receita, Serpro or a junta; adapters, with
+their contracts and caches, belong to whoever verifies. A discovery manifest
+(`/.well-known/kya-representatives.json`) may point to the evidence and its revocation; it never
+creates authority.

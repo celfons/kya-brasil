@@ -16,3 +16,4 @@ export * from "./principal-proof.js";
 export * from "./issuance.js";
 export * from "./cosign.js";
 export * from "./timestamp.js";
+export * from "./representative-evidence.js";
