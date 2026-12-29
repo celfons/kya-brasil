@@ -7,7 +7,7 @@
  * Bun, Deno) and with Express through a small adapter.
  *
  *   Server:
- *     const auth = createKyaAuth();
+ *     const auth = createKyaAuth({ replayCache: memoryReplayCache() });   // or replayCache: false, stated
  *     app.use("/api/*", auth.hono());                        // c.get("kya") → { agent, principal, mandate, ... }
  *     app.use(auth.express());                                // req.kya
  *     const r = await auth.authenticate(request);             // anywhere: { ok, ... }
@@ -35,7 +35,7 @@ import { type Delegation, type DelegationAnchor, type FreshnessVerdict, type Pri
 import { privateKeyToAccount } from "viem/accounts";
 import { type ActionQuery, type AgentKey, type Credential, type CredentialStatus, type KyaClient, type Mandate, type Verdict, type Verification, createKyaClient, type KyaOptions } from "./index.js";
 import { fromBase64Url, toBase64Url } from "./base64url.js";
-import { type KyaOfflineOptions, type ResolvedOffline, certificateStatusOf, decodeCredentialHeader, encodeCredentialHeader, resolveOffline, verifyPresentedCredential } from "./offline.js";
+import { type KyaOfflineOptions, type ResolvedOffline, certificateStatusOf, decodeCredentialHeader, encodeCredentialHeader, explicitChoice, resolveOffline, verifyPresentedCredential } from "./offline.js";
 
 export { type CertificateStatusQuery, type KyaOfflineOptions, decodeCredentialHeader, encodeCredentialHeader } from "./offline.js";
 
@@ -153,12 +153,14 @@ export interface KyaAuthOptions extends KyaOptions {
    */
   offline?: KyaOfflineOptions;
   /**
-   * Opt-in replay protection (SPEC section 14): every accepted request is recorded under the SHA-256 of its signed
-   * request text, until the request's own `KYA-Expires`, and a request already recorded is refused with 401
-   * KYA_REQUEST_REPLAYED. Use memoryReplayCache() for one process, or your own store (Redis SET NX with an expiry,
-   * a database unique key) when several instances serve the same API. Requires a finite maxTtlSeconds.
+   * Replay protection (SPEC section 14). Required, with no default (D-47). With a cache, every accepted request is
+   * recorded under the SHA-256 of its signed request text, until the request's own `KYA-Expires`, and a request
+   * already recorded is refused with 401 KYA_REQUEST_REPLAYED: use memoryReplayCache() for one process, or your own
+   * store (Redis SET NX with an expiry, a database unique key) when several instances serve the same API; it
+   * requires a finite maxTtlSeconds. With `false` the verifier states that it runs without replay protection.
+   * Absent, construction throws.
    */
-  replayCache?: ReplayCache;
+  replayCache: ReplayCache | false;
 }
 
 /**
@@ -338,7 +340,11 @@ const headerOf = (headers: Headers | Record<string, string | string[] | undefine
   return Array.isArray(v) ? v[0] ?? null : v ?? null;
 };
 
-export function createKyaAuth(opts: KyaAuthOptions = {}): KyaAuth {
+export function createKyaAuth(opts: KyaAuthOptions): KyaAuth {
+  const no = (why: string): never => {
+    throw new Error(`createKyaAuth: ${why}`);
+  };
+  if (!opts || typeof opts !== "object") no("expected an options object with replayCache (a ReplayCache, or false to state that this verifier runs without replay protection)");
   // Offline mode is opt-in and validated here: missing anchors, clock or certificate status throws.
   const offline: ResolvedOffline | null = opts.offline === undefined ? null : resolveOffline(opts.offline);
   const client = createKyaClient(opts);
@@ -347,8 +353,10 @@ export function createKyaAuth(opts: KyaAuthOptions = {}): KyaAuth {
   const maxTtl = opts.maxTtlSeconds ?? 600;
   const requireBodyHash = opts.requireBodyHash ?? true;
   const cache = new Map<string, { at: number; v: Verification }>();
-  const replayCache = opts.replayCache ?? null;
-  if (replayCache && (typeof replayCache.seen !== "function" || !Number.isFinite(maxTtl) || maxTtl <= 0)) throw new Error("replayCache needs a seen() function and a finite, positive maxTtlSeconds: entries are kept until each request expires");
+  // D-47: no protection off by omission; the cache itself is the verifier's, the library brings none by default.
+  const replayChoice = explicitChoice<ReplayCache>(opts.replayCache, no, "replayCache", "a ReplayCache (e.g. memoryReplayCache())", "this verifier runs without replay protection");
+  if (replayChoice !== false && (!replayChoice || typeof replayChoice.seen !== "function" || !Number.isFinite(maxTtl) || maxTtl <= 0)) throw new Error("replayCache needs a seen() function and a finite, positive maxTtlSeconds: entries are kept until each request expires");
+  const replayCache: ReplayCache | null = replayChoice === false ? null : replayChoice;
 
   async function verification(id: string): Promise<Verification> {
     const hit = cache.get(id);
@@ -685,8 +693,10 @@ export async function verifyResponse(auth: KyaAuth, response: Response, requestS
  * Caller side, all in one: a fetch that signs the request with your credential and, when the other side
  * answers with KYA headers, verifies them. `callee` is null when the response was not signed.
  */
-export function createKyaAgent(p: { credentialId: string; key: SigningKey; auth?: KyaAuth; authOptions?: KyaAuthOptions; fetch?: typeof fetch; ttlSeconds?: number }) {
-  const auth = p.auth ?? createKyaAuth(p.authOptions);
+export function createKyaAgent(p: { credentialId: string; key: SigningKey; fetch?: typeof fetch; ttlSeconds?: number } & ({ auth: KyaAuth; authOptions?: KyaAuthOptions } | { auth?: undefined; authOptions: KyaAuthOptions })) {
+  // The verifier of the answers is the caller's (D-47): an `auth` already built, or the options to build one, with
+  // the replay choice stated. Without either, createKyaAuth refuses.
+  const auth = p.auth ?? createKyaAuth(p.authOptions as KyaAuthOptions);
   const base = p.fetch ?? fetch;
   return {
     auth,

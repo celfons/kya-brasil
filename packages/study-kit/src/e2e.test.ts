@@ -185,7 +185,7 @@ describe("kya-study, a participant who issues a too permissive mandate", () => {
     const fields = a.policy!.deviations.filter((d) => d.direction === "permissive").map((d) => d.field).sort();
     expect(fields).toEqual(["counterparties", "delegation", "max_per_operation", "valid_until"]);
 
-    // A naive verifier: no replay cache (T3 replay accepted) and a CRL kept past its nextUpdate (T4 refused, but
+    // A naive verifier: replay protection turned off (T3 replay accepted) and a CRL kept past its nextUpdate (T4 refused, but
     // for staleness, not revocation).
     cpSync(join(fixtures, "naive", "verificar.mjs"), join(ws, "src", "verificar.mjs"));
     const naive = io(ws);

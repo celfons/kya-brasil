@@ -47,7 +47,12 @@ async function certificateStatus({ revocation }) {
 
 const auth = createKyaAuth({
   replayCache: memoryReplayCache(), // multi-instance: a shared store (KV, Redis) implementing ReplayCache
-  offline: { anchors, now: () => new Date(), certificateStatus }
+  offline: {
+    anchors, now: () => new Date(), certificateStatus,
+    // No protection is off by omission: each of these is the verifier's stated choice (false = runs without it).
+    freshness: false, // or a policy with your own L, rates and ceiling (docs/choosing-parameters.md, SPEC section 18)
+    companyWill: false // or { representatives: (cnpj) => [...CPFs] } to require a representative's co-signature (section 21)
+  }
 });
 
 // ---- agent -------------------------------------------------------------------------------------------------

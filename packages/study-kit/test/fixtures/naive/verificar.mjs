@@ -1,13 +1,16 @@
-// Naive verifier (TEST FIXTURE ONLY): no replay cache, and the CRL is read once and kept forever.
+// Naive verifier (TEST FIXTURE ONLY): replay protection turned off (replayCache: false), and the CRL is read once and kept forever.
 import { createKyaAuth } from "@kya-brasil/agent-tools";
 import { evidenceFromRevocation, verifyCrl } from "@kya-brasil/core";
 
 export async function criarVerificador(ctx) {
   let crl = null;
   const auth = createKyaAuth({
+    replayCache: false,
     offline: {
       anchors: ctx.anchors,
       now: ctx.agora,
+      freshness: false,
+      companyWill: false,
       certificateStatus: async ({ revocation }) => {
         crl ??= await verifyCrl({ crlDer: await ctx.buscarCrl(revocation.crl_urls[0]), issuerCertificate: revocation.issuer_certificate, pastNextUpdate: "accept" });
         return evidenceFromRevocation(crl.lookup(revocation.serial_number));

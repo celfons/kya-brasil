@@ -40,7 +40,9 @@ business hours, and takes on average about 15 hours between the revocation reque
 
 ## Optional checks
 
-- **Replay:** pass `replayCache` to `createKyaAuth`; each entry is kept until the request's own expiry.
+- **Replay:** pass `replayCache` to `createKyaAuth`; each entry is kept until the request's own expiry. The option
+  is required (D-47): a cache, or `false` to state that the verifier runs without replay protection. The same holds
+  for `offline.freshness` and `offline.companyWill`: a value of yours, or `false`, never an omission.
 - **Company will:** require the co-signature (`verifyCompanyWill`) and supply `representatives(cnpj)` from a
   source you trust. The CNPJ open data masks the partner's CPF (each mask matches 1,000 valid CPFs), has no
   partners for MEI and EI, and does not report signing authority limits or joint signature; it works as a filter,

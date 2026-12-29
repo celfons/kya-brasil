@@ -9,6 +9,8 @@ export async function criarVerificador(ctx) {
     offline: {
       anchors: ctx.anchors,
       now: ctx.agora,
+      freshness: false, // stated: the tasks grade the CRL's own window, not an amount-proportional policy
+      companyWill: false, // stated: the scenario's credentials are signed by the e-CNPJ alone
       certificateStatus: async ({ revocation }) => {
         const url = revocation.crl_urls[0];
         const now = ctx.agora();

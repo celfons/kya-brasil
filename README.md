@@ -48,13 +48,19 @@ replay cache.
 
 ```ts
 import { createKyaAuth, memoryReplayCache } from "@kya-brasil/agent-tools";
-const hosted = createKyaAuth();                                   // credential and status from the issuer
+const hosted = createKyaAuth({ replayCache: memoryReplayCache() }); // credential and status from the issuer
 const offline = createKyaAuth({ replayCache: memoryReplayCache(), offline: {
   anchors, now: () => new Date(),                                 // anchors: PEM strings, e.g. from anchors/icp-brasil.pem
-  certificateStatus: async ({ revocation }) => evidenceFromRevocation(/* verifyCrl / checkRevocation on a cached CRL */) } });
+  certificateStatus: async ({ revocation }) => evidenceFromRevocation(/* verifyCrl / checkRevocation on a cached CRL */),
+  freshness: false,                                               // or your policy (SPEC section 18)
+  companyWill: false } });                                        // or { representatives } (SPEC section 21)
 const r = await offline.authenticate(request);                    // or .hono(), .express(), .fetchHandler()
 if (r.ok && r.kya.check({ action: "pay", amount: 100, currency: "BRL" }).allowed) { /* go */ }
 ```
+
+No protection is off by omission (D-47): `replayCache`, `freshness` and `companyWill` are required, each one a value
+of yours or `false`, which states in your code that the verifier runs without it. The library brings no value of its
+own.
 
 More: [For verifiers](#for-verifiers-you-receive-an-action-from-someone-elses-agent),
 [agent-tools: offline mode](packages/agent-tools/README.md), [example](examples/quickstart/agent-and-verifier-offline.mjs).
@@ -149,8 +155,8 @@ The agent signs every request with its key (`KYA-Credential`, `KYA-Created`, `KY
 is, who answers for it and its mandate. Hono, Express, Workers, Next, Bun, Deno.
 
 ```ts
-import { createKyaAuth } from "@kya-brasil/agent-tools";
-const auth = createKyaAuth();
+import { createKyaAuth, memoryReplayCache } from "@kya-brasil/agent-tools";
+const auth = createKyaAuth({ replayCache: memoryReplayCache() }); // required: a cache, or false to run without one
 app.use("/api/*", auth.hono());                                   // or auth.express(), auth.fetchHandler(handler)
 app.post("/api/orders", (c) => {
   const kya = c.get("kya");                                       // { credential_id, agent, principal, mandate, check(), allowed() }

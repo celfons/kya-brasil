@@ -324,7 +324,9 @@ until that request's `expires` (a record kept for less lets the same request thr
 it refuses a request already recorded (`401 KYA_REQUEST_REPLAYED`). It records only after the request verified,
 needs a bounded lifetime (`expires - created` at most 600 s), and, when several instances serve one API, a shared
 store that records atomically. Reference: the `replayCache` option of `createKyaAuth` (`memoryReplayCache()` for a
-single process), in both the issuer and the offline modes. This profile is deliberately simple; an RFC 9421 (HTTP Message Signatures) binding for `web-bot-auth` keys
+single process), in both the issuer and the offline modes. The option has no default and is never off by omission
+(D-47): the verifier passes a cache, or `false` to state that it runs without replay protection, and a verifier
+built without the choice is refused at construction. This profile is deliberately simple; an RFC 9421 (HTTP Message Signatures) binding for `web-bot-auth` keys
 is planned and will carry the same `KYA-Credential` header.
 
 **Without the issuer.** A verifier MAY accept the credential from the request instead of fetching it: the agent
@@ -335,7 +337,9 @@ verify the request signature as above, verify the proof against ICP-Brasil trust
 with a key it already holds, so that the credential's own fields are not the agent's word), check the
 certificate's revocation with evidence it trusts (section 18), and evaluate every mandate, the delegation chain's
 included, locally. Status changes made only at an issuer go unseen (section 19). Reference: the `offline` option of
-`createKyaAuth` in `@kya-brasil/agent-tools`.
+`createKyaAuth` in `@kya-brasil/agent-tools`. Besides anchors, clock and certificate status, that option requires
+two stated choices (D-47): `freshness`, a policy of section 18 or `false`, and `companyWill`, the requirement of
+section 21 or `false`. Neither has a default, and construction refuses a verifier that omits one.
 
 ### 14.1 Mutual authentication (agent to agent)
 
@@ -506,7 +510,10 @@ It fails closed on missing evidence, an amount that is not a finite number ≥ 0
 *L*'s, a missing or invalid clock, or an action of unknown value when `unvalued_action` is `"refuse"`. The verdict lists every check, the kinds for which fresher evidence would change the
 answer (`refresh`: fetch it, or ask the agent to staple it), and the policy and clock applied (`applied`), so the
 verifier can show later which risk it accepted. An action is allowed only when the mandate (section 5) and the
-freshness check both pass (`checkFreshAction` in `@kya-brasil/core`).
+freshness check both pass (`checkFreshAction` in `@kya-brasil/core`). In the HTTP verifier the policy is the
+`offline.freshness` option of `createKyaAuth`, which is required (D-47): the verifier gives a policy, or `false` to
+state that it applies none, and then the freshest certificate evidence only has to be in force and not past its
+`valid_until`.
 
 No parameter has a default. The rate *λ*, for instance, is a property of the issuer's and of the ACs' revocation behaviour, and the verifier
 states the one it assumes. The clock is the verifier's: a wrong clock makes stale evidence look fresh, which is why
@@ -643,6 +650,11 @@ The result carries the certificate hash of each co-signer, why it counted (`basi
 `ecnpj_responsible`) and what its CRL check needs (section 10), never the CPF.
 The revocation of the e-CPF certificates is checked by the verifier, as for the principal's certificate.
 
+Requiring the co-signature is the verifier's decision, and the HTTP verifier makes it state the decision (D-47):
+`offline.companyWill` of `createKyaAuth` is required, either the object above or `false`, which says that a
+self-issued company credential is accepted on the e-CNPJ alone. A verifier built without the choice is refused at
+construction.
+
 ## 22. Company mandate signed by a legal representative (D-43), and the 2029 transition
 
 Resolução CG ICP-Brasil 211/2024 extinguished the A1 signature certificate, reserved signature certificates (A3,
@@ -691,8 +703,8 @@ responsible, so `acceptCertificateResponsible` (section 21) does not apply. Wher
 verifier's decision; the legal source is the company's constitutive act in the commercial registry, of which the
 Receita Federal's partner list is only a screening. `verifyCompanyWill` counts the signer as the first
 representative and the co-signatures of section 21 as the next ones (`minCosigners` counts distinct people).
-`createKyaAuth` passes `offline.companyWill.representatives` to this check; without it a representative's
-credential is refused.
+`createKyaAuth` passes `offline.companyWill.representatives` to this check; without it (`companyWill: false`, or an
+object with no list) a representative's credential is refused.
 
 **The hosted issuer** (D-46) does not issue this form. It has no list of each company's representatives, and a
 verifier that trusts its attestation never sees the proof, so issuing on the e-CPF alone would give any company's

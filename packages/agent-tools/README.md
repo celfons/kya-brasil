@@ -71,8 +71,9 @@ toOpenAI(kya); toAnthropic(kya);         // then kya.execute(name, args)
 ## Sign in with KYA: accept signed requests from agents
 
 ```ts
-import { createKyaAuth } from "@kya-brasil/agent-tools";
-const auth = createKyaAuth();                     // options: privateKey (for kya.allowed), cacheTtlMs, maxSkewSeconds
+import { createKyaAuth, memoryReplayCache } from "@kya-brasil/agent-tools";
+const auth = createKyaAuth({ replayCache: memoryReplayCache() }); // required choice, see "Replay protection";
+                                                   // other options: privateKey (for kya.allowed), cacheTtlMs, maxSkewSeconds
 
 app.use("/api/*", auth.hono());                    // Hono: c.get("kya")
 app.use(auth.express());                           // Express: req.kya
@@ -93,7 +94,7 @@ await fetch(url, { method: "POST", headers: { ...headers, "content-type": "appli
 
 Keys: `{ kind: "evm" | "erc8004", privateKey }` or `{ kind: "web-bot-auth", privateKey: CryptoKey | pkcs8 }`.
 
-### Replay protection (opt-in)
+### Replay protection (a required choice)
 
 Without a cache, a signed request can be sent again while its window is open (up to `maxTtlSeconds`, 600 s by
 default). Pass a replay cache and each accepted request is remembered until its own `KYA-Expires`; the same request
@@ -102,7 +103,12 @@ again gets `401 KYA_REQUEST_REPLAYED`:
 ```ts
 import { createKyaAuth, memoryReplayCache } from "@kya-brasil/agent-tools";
 const auth = createKyaAuth({ replayCache: memoryReplayCache() });   // works with the offline option too
+const open = createKyaAuth({ replayCache: false });                 // stated: this verifier runs without replay protection
 ```
+
+`replayCache` has no default and is never off by omission (D-47): `createKyaAuth` throws when it is absent. The
+library brings no cache of its own; which store, and whether to run without one, is your decision, written in your
+code.
 
 The key is the SHA-256 of the signed request text (credential, delegation, method, URL, created, expires, body
 hash), recorded only after the request fully verified, so forged requests cannot fill the cache. Entries live
@@ -125,7 +131,7 @@ const headers = await signResponse({ credentialId: myCredentialId, key: myKey, r
 return new Response(body, { headers: { ...headers, "content-type": "application/json" } });
 
 // caller
-const me = createKyaAgent({ credentialId: myCredentialId, key: myKey });
+const me = createKyaAgent({ credentialId: myCredentialId, key: myKey, auth });   // or authOptions: { replayCache: ... }
 const { response, callee } = await me.fetch("https://beta.com.br/orders", { method: "POST", body });
 if (!callee?.ok) throw new Error("unsigned or invalid callee");       // callee.kya: principal, mandate, status
 ```
@@ -179,14 +185,18 @@ async function certificateStatus({ revocation }: CertificateStatusQuery) {
   return evidenceFromRevocation(crl.lookup(revocation.serial_number), url);
 }
 
-// nothing has a default; construction throws without anchors, now or certificateStatus
+// nothing has a default, and no protection is off by omission (D-47): construction throws without anchors, now,
+// certificateStatus, replayCache, freshness or companyWill; `false` states that the verifier runs without that one
 const auth = createKyaAuth({
   replayCache: memoryReplayCache(),                  // see "Replay protection"
   offline: {
     anchors: icpBrasilAnchors,                       // string[]: PEM blocks or base64 DER, see "Trust anchors" below
     now,                                             // your clock, the same one certificateStatus uses
     certificateStatus,
-    // freshness: { ... },                         // optional, SPEC section 18 (freshnessPolicy): check() also runs checkFreshAction
+    freshness: false,                                // or your policy, SPEC section 18 (freshnessPolicy): check() also runs
+                                                     // checkFreshAction; false = evidence in force and not past valid_until
+    companyWill: false,                              // or { representatives: (cnpj) => CPFs, acceptCertificateResponsible,
+                                                     // minCosigners }, SPEC section 21; false = the e-CNPJ alone is enough
     issuerKeys: { "https://kya-br-agents.marcelfons.workers.dev": issuerJwk }, // optional; others are refused
     issuerFallback: false                            // optional: true sends requests without the credential to the issuer
   }

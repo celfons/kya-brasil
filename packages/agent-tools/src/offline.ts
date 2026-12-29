@@ -27,6 +27,23 @@ export interface CertificateStatusQuery {
   attested_at?: string | null;
 }
 
+/** What a verifier that requires the co-signature of a legal representative gives (SPEC section 21). */
+export interface CompanyWillOptions {
+  representatives?: (cnpj: string) => Promise<string[]> | string[];
+  acceptCertificateResponsible?: boolean;
+  minCosigners?: number;
+}
+
+/**
+ * D-47: no protection is off by omission. The verifier gives the protection or `false`, which states that it runs
+ * without it; an absent choice throws `<name> is required: pass <what> or false to state that <without>`. Returns
+ * the value as given: only `false` means off, and the caller checks the shape of anything else (null included).
+ */
+export function explicitChoice<T>(value: T | false | undefined, fail: (why: string) => never, name: string, what: string, without: string): T | false {
+  if (value === undefined) fail(`${name} is required: pass ${what} or false to state that ${without}`);
+  return value as T | false;
+}
+
 export interface KyaOfflineOptions {
   /** ICP-Brasil trust anchors (base64 DER or PEM) the principal's certificate must chain to. Required, non-empty. */
   anchors: string[];
@@ -40,11 +57,13 @@ export interface KyaOfflineOptions {
    */
   certificateStatus: (q: CertificateStatusQuery) => StatusEvidence | StatusEvidence[] | Promise<StatusEvidence | StatusEvidence[]>;
   /**
-   * Optional status freshness proportional to the amount (section 18): validated with freshnessPolicy at
-   * construction; check() then also runs checkFreshAction with the evidence above and the clock. Without it the
-   * freshest certificate evidence only has to be in force and not past its valid_until.
+   * Status freshness proportional to the amount (section 18). Required, with no default (D-47): give the policy
+   * (validated with freshnessPolicy at construction; check() then also runs checkFreshAction with the evidence above
+   * and the clock), or `false` to state that this verifier has none, and then the freshest certificate evidence only
+   * has to be in force and not past its valid_until. Absent, construction throws. The library carries no value:
+   * every parameter of the policy is the verifier's.
    */
-  freshness?: FreshnessPolicyInput;
+  freshness: FreshnessPolicyInput | false;
   /**
    * Issuers whose credentials are accepted offline, by `issuer` value, with the Ed25519 public key that signed the
    * credential (published at <issuer>/.well-known/kya.json). A credential from an issuer not listed here is refused;
@@ -54,13 +73,14 @@ export interface KyaOfflineOptions {
   /** A request without KYA-Credential-Document goes to the issuer as before when true; refused when false or absent. */
   issuerFallback?: boolean;
   /**
-   * Optional (SPEC section 21): a self-issued COMPANY credential is accepted only if it carries the co-signature of
-   * a legal representative (e-CPF over the same text the e-CNPJ signed), checked by the core's verifyCompanyWill.
-   * Give `representatives(cnpj)` (the verifier's own list, e.g. the QSA), `acceptCertificateResponsible` (the CPF
-   * the e-CNPJ names as responsible counts), or both; `minCosigners` defaults to 1. Absent, the e-CNPJ alone is
-   * enough, as before. A refusal answers 403 KYA_COMPANY_WILL_REQUIRED with the core's code and detail.
+   * The company's will (SPEC section 21). Required, with no default (D-47). With an object, a self-issued COMPANY
+   * credential is accepted only if it carries the co-signature of a legal representative (e-CPF over the same text
+   * the e-CNPJ signed), checked by the core's verifyCompanyWill: give `representatives(cnpj)` (the verifier's own
+   * list, e.g. the QSA), `acceptCertificateResponsible` (the CPF the e-CNPJ names as responsible counts), or both;
+   * `minCosigners` defaults to 1. A refusal answers 403 KYA_COMPANY_WILL_REQUIRED with the core's code and detail.
+   * With `false` the verifier states that the e-CNPJ alone is enough. Absent, construction throws.
    */
-  companyWill?: { representatives?: (cnpj: string) => Promise<string[]> | string[]; acceptCertificateResponsible?: boolean; minCosigners?: number };
+  companyWill: CompanyWillOptions | false;
   /**
    * Time-stamp on the principal's signature (SPEC section 23). Off unless given, and with no default: `anchors` are
    * the roots of the time-stamping authorities this verifier trusts, `required` says whether a credential without
@@ -76,11 +96,11 @@ export interface ResolvedOffline {
   policy: FreshnessPolicy | null;
   issuerKeys: Record<string, JsonWebKey>;
   issuerFallback: boolean;
-  companyWill: KyaOfflineOptions["companyWill"] | null;
+  companyWill: CompanyWillOptions | null;
   timestamp: TimestampPolicy | null;
 }
 
-/** Validates the offline options; throws on anything missing (no defaults for risk parameters). */
+/** Validates the offline options; throws on anything missing (no defaults for risk parameters, no protection off by omission). */
 export function resolveOffline(o: KyaOfflineOptions): ResolvedOffline {
   const no = (why: string): never => {
     throw new Error(`createKyaAuth offline: ${why}`);
@@ -91,15 +111,16 @@ export function resolveOffline(o: KyaOfflineOptions): ResolvedOffline {
   if (typeof o.certificateStatus !== "function") no("certificateStatus (the certificate's revocation evidence) is required");
   if (o.issuerKeys !== undefined && (!o.issuerKeys || typeof o.issuerKeys !== "object" || Array.isArray(o.issuerKeys))) no("issuerKeys must map issuer -> public JWK");
   if (o.issuerFallback !== undefined && typeof o.issuerFallback !== "boolean") no("issuerFallback must be a boolean");
-  if (o.companyWill !== undefined) {
-    const cw = o.companyWill;
-    if (!cw || typeof cw !== "object") no("companyWill must be an object");
+  const freshness = explicitChoice(o.freshness, no, "freshness", "a freshness policy (SPEC section 18)", "status evidence only has to be in force and not past its valid_until");
+  const cw = explicitChoice(o.companyWill, no, "companyWill", "{ representatives, acceptCertificateResponsible, minCosigners } (SPEC section 21)", "a company credential is accepted on the e-CNPJ alone");
+  if (cw !== false) {
+    if (!cw || typeof cw !== "object") no("companyWill must be an object or false");
     if (cw.representatives !== undefined && typeof cw.representatives !== "function") no("companyWill.representatives must be (cnpj) => CPFs");
     if (cw.acceptCertificateResponsible !== undefined && typeof cw.acceptCertificateResponsible !== "boolean") no("companyWill.acceptCertificateResponsible must be a boolean");
     if (cw.representatives === undefined && cw.acceptCertificateResponsible !== true) no("companyWill needs representatives(cnpj), acceptCertificateResponsible: true, or both");
     if (cw.minCosigners !== undefined && (!Number.isInteger(cw.minCosigners) || cw.minCosigners < 1)) no("companyWill.minCosigners must be an integer >= 1");
   }
-  return { anchors: [...o.anchors], now: o.now, certificateStatus: o.certificateStatus, policy: o.freshness === undefined ? null : freshnessPolicy(o.freshness), issuerKeys: { ...(o.issuerKeys ?? {}) }, issuerFallback: o.issuerFallback ?? false, companyWill: o.companyWill ?? null, timestamp: o.timestamp === undefined ? null : timestampPolicy(o.timestamp) };
+  return { anchors: [...o.anchors], now: o.now, certificateStatus: o.certificateStatus, policy: freshness === false ? null : freshnessPolicy(freshness), issuerKeys: { ...(o.issuerKeys ?? {}) }, issuerFallback: o.issuerFallback ?? false, companyWill: cw === false ? null : cw, timestamp: o.timestamp === undefined ? null : timestampPolicy(o.timestamp) };
 }
 
 /** KYA-Credential-Document value: base64url (no padding) of the credential's JSON. */
