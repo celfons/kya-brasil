@@ -47,7 +47,7 @@ describe("adversarial vectors (H4): signed-request window and replay", () => {
       const headers = await signRequest({ credentialId: CRED, key: { kind: "evm", privateKey: EVM_PK }, method: "POST", url, body: "a", now: at(v.created), ttlSeconds: v.expires - v.created });
       expect(Number(headers[KYA_HEADERS.created])).toBe(Math.floor(at(v.created).getTime() / 1000));
       expect(Number(headers[KYA_HEADERS.expires])).toBe(Math.floor(at(v.expires).getTime() / 1000));
-      const auth = createKyaAuth({ baseUrl: "https://kya.test", fetch: issuerFetch, ...(v.replay_cache ? { replayCache: memoryReplayCache() } : {}) });
+      const auth = createKyaAuth({ baseUrl: "https://kya.test", fetch: issuerFetch, replayCache: v.replay_cache ? memoryReplayCache() : false });
       vi.useFakeTimers({ toFake: ["Date"] });
       for (const [i, t] of v.presented_at.entries()) {
         vi.setSystemTime(at(t));

@@ -106,7 +106,7 @@ async function certificateStatus({ revocation }) {
   if (!crlCached) crlCached = await verifyCrl({ crlDer: smallCrl, issuerCertificate: revocation.issuer_certificate, pastNextUpdate: "refuse", now: new Date() });
   return evidenceFromRevocation(crlCached.lookup(revocation.serial_number), revocation.crl_urls[0]);
 }
-const auth = createKyaAuth({ replayCache: memoryReplayCache(), offline: { anchors, now: () => new Date(), certificateStatus } });
+const auth = createKyaAuth({ replayCache: memoryReplayCache(), offline: { anchors, now: () => new Date(), certificateStatus, freshness: false, companyWill: false } });
 const requestFor = async (i) => {
   const body = bodyOf(i);
   const headers = await signRequest({ credentialId: credential.credential_id, key: agentKey, method: "POST", url, body, present: { credential, proof } });

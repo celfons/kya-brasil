@@ -63,10 +63,10 @@ const k = () => (cache ??= setup());
 beforeEach(() => vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 500 }))));
 afterEach(() => vi.unstubAllGlobals());
 
-async function auth(companyWill?: KyaOfflineOptions["companyWill"]) {
+async function auth(companyWill: KyaOfflineOptions["companyWill"] = false) {
   const { anchors, crl } = await k();
   const certificateStatus: KyaOfflineOptions["certificateStatus"] = async ({ revocation }) => evidenceFromRevocation(await checkRevocation({ crlDer: crl, serial: revocation.serial_number, issuerCertificate: revocation.issuer_certificate ?? anchors[0]!, pastNextUpdate: "refuse", now: NOW }), "CRL");
-  return createKyaAuth({ baseUrl: "https://kya.test", fetch: globalThis.fetch, offline: { anchors, now: () => NOW, certificateStatus, ...(companyWill ? { companyWill } : {}) } });
+  return createKyaAuth({ baseUrl: "https://kya.test", fetch: globalThis.fetch, replayCache: false, offline: { anchors, now: () => NOW, certificateStatus, freshness: false, companyWill } });
 }
 async function request(issued: Awaited<ReturnType<typeof setup>>["plain"]) {
   const headers = await signRequest({ credentialId: issued.credential.credential_id, key: { kind: "evm", privateKey: AGENT_PK }, method: "POST", url: URL_, body: "{}", now: NOW, present: { credential: issued.credential, proof: issued.proof } });
@@ -108,21 +108,29 @@ describe("offline verification with companyWill (section 21)", () => {
 
   it("refuses an option with no source of representatives", async () => {
     const { anchors } = await k();
-    expect(() => createKyaAuth({ baseUrl: "https://kya.test", offline: { anchors, now: () => NOW, certificateStatus: async () => [], companyWill: {} } })).toThrow(/representatives/);
+    expect(() => createKyaAuth({ baseUrl: "https://kya.test", replayCache: false, offline: { anchors, now: () => NOW, certificateStatus: async () => [], freshness: false, companyWill: {} } })).toThrow(/representatives/);
+  });
+
+  it("the choice is stated (D-47): absent refuses at construction, and so does a value that is not an object or false", async () => {
+    const { anchors } = await k();
+    const base = { anchors, now: () => NOW, certificateStatus: async () => [], freshness: false as const };
+    expect(() => createKyaAuth({ replayCache: false, offline: base as never })).toThrow(/createKyaAuth offline: companyWill is required: pass .* or false to state that a company credential is accepted on the e-CNPJ alone/);
+    for (const bad of [null, true, "qsa"]) expect(() => createKyaAuth({ replayCache: false, offline: { ...base, companyWill: bad as never } })).toThrow(/companyWill must be an object or false/);
+    expect(() => createKyaAuth({ replayCache: false, offline: { ...base, companyWill: false } })).not.toThrow();
   });
 
   it("time-stamp policy (section 23): no default, and a required token that is absent refuses the credential", async () => {
     const { anchors, plain } = await k();
-    const offline = { anchors, now: () => NOW, certificateStatus: async () => [] };
-    expect(() => createKyaAuth({ baseUrl: "https://kya.test", offline: { ...offline, timestamp: { anchors } as never } })).toThrow(/no default/);
+    const offline = { anchors, now: () => NOW, certificateStatus: async () => [], freshness: false as const, companyWill: false as const };
+    expect(() => createKyaAuth({ baseUrl: "https://kya.test", replayCache: false, offline: { ...offline, timestamp: { anchors } as never } })).toThrow(/no default/);
     const seen: (string | null | undefined)[] = [];
     const status: KyaOfflineOptions["certificateStatus"] = async (q) => (seen.push(q.attested_at), []);
-    const must = createKyaAuth({ baseUrl: "https://kya.test", fetch: globalThis.fetch, offline: { ...offline, certificateStatus: status, timestamp: { anchors, required: true } } });
+    const must = createKyaAuth({ baseUrl: "https://kya.test", fetch: globalThis.fetch, replayCache: false, offline: { ...offline, certificateStatus: status, timestamp: { anchors, required: true } } });
     const refused = await must.authenticate(await request(plain));
     expect(refused).toMatchObject({ ok: false, status: 401, error: "KYA_PRINCIPAL_PROOF_INVALID" });
     expect(JSON.stringify(refused)).toContain("timestamp");
     // Not required and absent: the status callback is told that no time is attested.
-    const may = createKyaAuth({ baseUrl: "https://kya.test", fetch: globalThis.fetch, offline: { ...offline, certificateStatus: status, timestamp: { anchors, required: false } } });
+    const may = createKyaAuth({ baseUrl: "https://kya.test", fetch: globalThis.fetch, replayCache: false, offline: { ...offline, certificateStatus: status, timestamp: { anchors, required: false } } });
     await may.authenticate(await request(plain));
     expect(seen).toEqual([null]);
   });

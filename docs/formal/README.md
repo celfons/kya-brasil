@@ -116,7 +116,7 @@ the expected error code on each refusal (`KYA_REQUEST_REPLAYED`, `KYA_SIGNATURE_
 `threats.als`: the co-signature section has seven commands and 140 vectors (listed co-signer, not listed, other text,
 absent, the e-CNPJ's responsible with no list, and the two trust assumptions the library cannot see, a stale list and
 a lent e-CPF, which it must accept), replayed by `packages/core/src/adversarial-cosign.test.ts` against
-`verifyCompanyWill`; the HTTP verifier exposes the check as the opt-in `offline.companyWill` of `createKyaAuth`
+`verifyCompanyWill`; the HTTP verifier exposes the check as `offline.companyWill` of `createKyaAuth`, a choice it must state (D-47),
 (`packages/agent-tools/src/offline-cosign.test.ts`). The issuer-unavailability section still has no vectors: it needs
 a fake issuer.
 

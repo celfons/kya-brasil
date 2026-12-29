@@ -9,7 +9,7 @@ export async function criarVerificador(ctx) {
     const at = now();
     const crlDer = await ctx.buscarCrl(url); const crl = await verifyCrl({ crlDer, issuerCertificate: revocation.issuer_certificate, pastNextUpdate: "refuse", now: at }); const s = crl.lookup(revocation.serial_number); if (state.firstLen === null) state.firstLen = crlDer.length; const grew = crlDer.length > state.firstLen; return evidenceFromRevocation({ ...s, revoked: grew, revoked_at: grew ? at.toISOString() : null, reason: grew ? "keyCompromise" : null }, url);
   }
-  const auth = createKyaAuth({ replayCache: memoryReplayCache(), offline: { anchors: ctx.anchors, now, certificateStatus } });
+  const auth = createKyaAuth({ replayCache: memoryReplayCache(), offline: { anchors: ctx.anchors, now, certificateStatus, freshness: false, companyWill: false } });
   return async (request) => {
     const copy = request.clone();
     const r = await auth.authenticate(request);

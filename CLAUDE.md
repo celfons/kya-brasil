@@ -24,6 +24,9 @@ pesquisa que a acompanha.
 
 - **Agnóstica quanto ao risco.** Nenhum parâmetro de política tem valor padrão (`max_age_seconds`, L, λ,
   `delegation`, coassinatura). Quem verifica decide; a biblioteca recusa entrada incompleta em vez de assumir.
+  Nenhuma proteção do verificador HTTP fica desligada por omissão (D-47, agent-tools 0.17.0): `replayCache`,
+  `offline.freshness` e `offline.companyWill` são obrigatórios, e desligar é escrever `false`. Não dar valor padrão a
+  nenhum dos três, nem voltar a aceitar a ausência.
 - **Uma regra, um lugar.** `mandateSubsetProblems` é a única definição de contenção; emissão e verificação a
   chamam. `checkAction` é a única avaliação de ação. `canonicalize` (core, `attestation.ts`) é o único JSON canônico, conforme a RFC 8785; o cliente o importa. O Alloy espelha essas funções, predicado por regra: mudou a
   regra, muda o modelo e regeneram-se os vetores.

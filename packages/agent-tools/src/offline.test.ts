@@ -101,7 +101,7 @@ afterEach(() => {
 
 async function offlineAuth(over: Partial<KyaOfflineOptions> = {}) {
   const k = await pki();
-  return createKyaAuth({ baseUrl: "https://kya.test", fetch: fetchSpy as unknown as typeof fetch, offline: { anchors: k.anchors, now: () => NOW, certificateStatus: crlStatus(k.cleanCrl, k.anchors), ...over } });
+  return createKyaAuth({ baseUrl: "https://kya.test", fetch: fetchSpy as unknown as typeof fetch, replayCache: false, offline: { anchors: k.anchors, now: () => NOW, certificateStatus: crlStatus(k.cleanCrl, k.anchors), freshness: false, companyWill: false, ...over } });
 }
 
 async function presented(p: { credential?: object; key?: `0x${string}`; delegation?: Delegation[]; now?: Date; body?: string } = {}) {
@@ -262,18 +262,32 @@ describe("Sign in with KYA offline: issuer-issued credential with the principal'
 describe("Sign in with KYA offline: configuration", () => {
   it("throws at construction when offline mode lacks what it needs", async () => {
     const k = await pki();
-    const ok: KyaOfflineOptions = { anchors: k.anchors, now: () => NOW, certificateStatus: () => [] };
-    expect(() => createKyaAuth({ offline: { ...ok, anchors: [] } })).toThrow(/anchors/);
-    expect(() => createKyaAuth({ offline: { ...ok, now: undefined as unknown as () => Date } })).toThrow(/clock/);
-    expect(() => createKyaAuth({ offline: { ...ok, certificateStatus: undefined as unknown as KyaOfflineOptions["certificateStatus"] } })).toThrow(/certificateStatus/);
-    expect(() => createKyaAuth({ offline: { ...ok, freshness: { max_expected_loss: { amount: 100, currency: "BRL" } } as never } })).toThrow(/freshness policy/);
-    expect(() => createKyaAuth({ offline: ok })).not.toThrow();
+    const ok: KyaOfflineOptions = { anchors: k.anchors, now: () => NOW, certificateStatus: () => [], freshness: false, companyWill: false };
+    expect(() => createKyaAuth({ replayCache: false, offline: { ...ok, anchors: [] } })).toThrow(/anchors/);
+    expect(() => createKyaAuth({ replayCache: false, offline: { ...ok, now: undefined as unknown as () => Date } })).toThrow(/clock/);
+    expect(() => createKyaAuth({ replayCache: false, offline: { ...ok, certificateStatus: undefined as unknown as KyaOfflineOptions["certificateStatus"] } })).toThrow(/certificateStatus/);
+    expect(() => createKyaAuth({ replayCache: false, offline: { ...ok, freshness: { max_expected_loss: { amount: 100, currency: "BRL" } } as never } })).toThrow(/freshness policy/);
+    expect(() => createKyaAuth({ replayCache: false, offline: ok })).not.toThrow();
+  });
+
+  it("no protection is off by omission (D-47): freshness, companyWill and replayCache are stated", async () => {
+    const k = await pki();
+    const ok: KyaOfflineOptions = { anchors: k.anchors, now: () => NOW, certificateStatus: () => [], freshness: false, companyWill: false };
+    const without = (key: "freshness" | "companyWill") => Object.fromEntries(Object.entries(ok).filter(([name]) => name !== key)) as never;
+    expect(() => createKyaAuth({ replayCache: false, offline: without("freshness") })).toThrow(/createKyaAuth offline: freshness is required: pass a freshness policy \(SPEC section 18\) or false to state that status evidence only has to be in force and not past its valid_until/);
+    expect(() => createKyaAuth({ replayCache: false, offline: without("companyWill") })).toThrow(/createKyaAuth offline: companyWill is required/);
+    expect(() => createKyaAuth({ offline: ok } as never)).toThrow(/createKyaAuth: replayCache is required/);
+    for (const bad of [null, true, "24h"]) expect(() => createKyaAuth({ replayCache: false, offline: { ...ok, freshness: bad as never } })).toThrow();
+    // `false` keeps the behaviour of a verifier with no policy: evidence in force and not past valid_until is enough.
+    const r = await (await offlineAuth({ freshness: false, companyWill: false })).authenticate(await presented());
+    expect(r.ok).toBe(true);
+    if (r.ok) expect((await r.kya.check({ action: "order", amount: 1_000_000, currency: "BRL" })).freshness).toBeUndefined();
   });
 
   it("with issuerFallback, a request without the credential goes to the issuer as before", async () => {
     const issuerFetch = vi.fn(async () => new Response(JSON.stringify({ credential_id: "c-1", status: "active", status_reason: null, agent: { kind: "evm", id: AGENT }, principal: { cnpj: CNPJ, legal_name: "ACME LTDA" }, credential: { mandate: { actions: ["order"] }, expires_at: "2099-01-01T00:00:00Z" }, events: [] })));
     const k = await pki();
-    const auth = createKyaAuth({ baseUrl: "https://kya.test", fetch: issuerFetch as unknown as typeof fetch, offline: { anchors: k.anchors, now: () => NOW, certificateStatus: crlStatus(k.cleanCrl, k.anchors), issuerFallback: true } });
+    const auth = createKyaAuth({ baseUrl: "https://kya.test", fetch: issuerFetch as unknown as typeof fetch, replayCache: false, offline: { anchors: k.anchors, now: () => NOW, certificateStatus: crlStatus(k.cleanCrl, k.anchors), freshness: false, companyWill: false, issuerFallback: true } });
     const headers = await signRequest({ credentialId: "c-1", key: { kind: "evm", privateKey: AGENT_PK }, method: "GET", url: URL_ }); // the issuer path keeps the system clock
     const r = await auth.authenticate(new Request(URL_, { headers }));
     expect(r.ok).toBe(true);
@@ -288,7 +302,7 @@ describe("Sign in with KYA offline: replay cache", () => {
   it("refuses a replayed request at the verifier's clock; past its expiry the window refuses it", async () => {
     let clock = NOW;
     const k = await pki();
-    const auth = createKyaAuth({ baseUrl: "https://kya.test", fetch: fetchSpy as unknown as typeof fetch, replayCache: memoryReplayCache(), offline: { anchors: k.anchors, now: () => clock, certificateStatus: crlStatus(k.cleanCrl, k.anchors) } });
+    const auth = createKyaAuth({ baseUrl: "https://kya.test", fetch: fetchSpy as unknown as typeof fetch, replayCache: memoryReplayCache(), offline: { anchors: k.anchors, now: () => clock, certificateStatus: crlStatus(k.cleanCrl, k.anchors), freshness: false, companyWill: false } });
     const req = await presented();
     expect((await auth.authenticate(req.clone())).ok).toBe(true);
     expect(await auth.authenticate(req.clone())).toMatchObject({ ok: false, status: 401, error: "KYA_REQUEST_REPLAYED" });

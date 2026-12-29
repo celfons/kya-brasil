@@ -16,7 +16,7 @@ function issuer(overrides: Partial<{ status: string; agent: unknown }> = {}) {
     if (url.includes("/allowed")) return new Response(JSON.stringify({ allowed: true, reason: "inside the mandate" }));
     return new Response(JSON.stringify({ credential_id: CRED, status: overrides.status ?? "active", status_reason: null, agent: overrides.agent ?? { kind: "evm", id: EVM }, principal: { cnpj: "11222333000181", cnpj_formatted: "11.222.333/0001-81", legal_name: "ACME LTDA" }, credential: { mandate }, events: [] }));
   }) as unknown as typeof fetch;
-  return { calls, auth: createKyaAuth({ baseUrl: "https://kya.test", fetch: fetchImpl }) };
+  return { calls, auth: createKyaAuth({ baseUrl: "https://kya.test", fetch: fetchImpl, replayCache: false }) };
 }
 
 describe("sign in with KYA", () => {
@@ -134,7 +134,7 @@ describe("mutual authentication", () => {
     }) as unknown as typeof fetch;
 
     // Beta (callee): a server that authenticates Alfa and signs its answer.
-    const betaAuth = createKyaAuth({ baseUrl: "https://kya.test", fetch: issuerFetch });
+    const betaAuth = createKyaAuth({ baseUrl: "https://kya.test", fetch: issuerFetch, replayCache: false });
     const betaServer = async (request: Request): Promise<Response> => {
       const r = await betaAuth.authenticate(request);
       if (!r.ok) return new Response(JSON.stringify({ error: r.error }), { status: r.status });
@@ -144,7 +144,7 @@ describe("mutual authentication", () => {
     };
 
     // Alfa (caller): signs the request, verifies who answered.
-    const alfa = createKyaAgent({ credentialId: CRED, key: { kind: "evm", privateKey: EVM_PK }, authOptions: { baseUrl: "https://kya.test", fetch: issuerFetch }, fetch: (async (url: string, init?: RequestInit) => betaServer(new Request(url, init))) as unknown as typeof fetch });
+    const alfa = createKyaAgent({ credentialId: CRED, key: { kind: "evm", privateKey: EVM_PK }, authOptions: { baseUrl: "https://kya.test", fetch: issuerFetch, replayCache: false }, fetch: (async (url: string, init?: RequestInit) => betaServer(new Request(url, init))) as unknown as typeof fetch });
     const { response, callee } = await alfa.fetch("https://beta.com.br/orders", { method: "POST", body: JSON.stringify({ sku: "A1" }), headers: { "content-type": "application/json" } });
     expect(response.status).toBe(200);
     expect(callee?.ok).toBe(true);
@@ -195,7 +195,7 @@ describe("delegation to sub-agents (D-30)", () => {
     const chain = await signDelegation({ credential: parent, chain: d1, key: { kind: "evm", privateKey: SUB_PK }, delegate: { kind: "web-bot-auth", id: leaf.id }, mandate: { actions: ["order"], max_per_operation: { amount: 100, currency: "BRL" }, max_per_day: { amount: 300, currency: "BRL" }, currencies: ["BRL"], counterparties: ["shop.beta.com.br"] }, ttlSeconds: 300 });
     expect(chain).toHaveLength(2);
 
-    const auth = createKyaAuth({ baseUrl: "https://kya.test", fetch: issuerFetch });
+    const auth = createKyaAuth({ baseUrl: "https://kya.test", fetch: issuerFetch, replayCache: false });
     const body = JSON.stringify({ sku: "A1" });
     const headers = await signRequest({ credentialId: CRED, key: { kind: "web-bot-auth", privateKey: kp.privateKey }, delegation: chain, method: "POST", url, body });
     expect(headers[KYA_HEADERS.delegation]).toBeTruthy();
@@ -230,7 +230,7 @@ describe("delegation to sub-agents (D-30)", () => {
   });
 });
 
-describe("replay cache (opt-in)", () => {
+describe("replay cache (explicit choice, D-47)", () => {
   const fetchImpl = (async () => new Response(JSON.stringify({ credential_id: CRED, status: "active", status_reason: null, agent: { kind: "evm", id: EVM }, principal: { cnpj: "11222333000181", legal_name: "ACME LTDA" }, credential: { mandate }, events: [] }))) as unknown as typeof fetch;
   const url = "https://beta.com.br/orders";
 
@@ -247,7 +247,7 @@ describe("replay cache (opt-in)", () => {
     const g = await signRequest({ credentialId: CRED, key: { kind: "evm", privateKey: "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80" }, method: "GET", url });
     expect(await auth.authenticate(new Request(url, { headers: g }))).toMatchObject({ ok: false, error: "KYA_BAD_SIGNATURE" });
     expect(cache.size()).toBe(2);
-    const plain = createKyaAuth({ baseUrl: "https://kya.test", fetch: fetchImpl });
+    const plain = createKyaAuth({ baseUrl: "https://kya.test", fetch: fetchImpl, replayCache: false });
     expect((await plain.authenticate(new Request(url, { method: "POST", headers: h, body: "a" }))).ok).toBe(true);
     expect((await plain.authenticate(new Request(url, { method: "POST", headers: h, body: "a" }))).ok).toBe(true);
   });
@@ -274,5 +274,13 @@ describe("replay cache (opt-in)", () => {
     const h = await signRequest({ credentialId: CRED, key: { kind: "evm", privateKey: EVM_PK }, method: "GET", url });
     expect(await broken.authenticate(new Request(url, { headers: h }))).toMatchObject({ ok: false, status: 502, error: "KYA_REPLAY_CACHE_UNAVAILABLE" });
     expect(() => createKyaAuth({ replayCache: memoryReplayCache(), maxTtlSeconds: Infinity })).toThrow(/finite/);
+    // D-47: the choice is stated; absent, construction refuses, and so does anything that is not a cache or false.
+    const required = /replayCache is required: pass a ReplayCache \(e\.g\. memoryReplayCache\(\)\) or false/;
+    expect(() => createKyaAuth({ baseUrl: "https://kya.test", fetch: fetchImpl } as never)).toThrow(required);
+    expect(() => createKyaAuth({ replayCache: undefined } as never)).toThrow(required);
+    expect(() => (createKyaAuth as unknown as () => unknown)()).toThrow(/createKyaAuth: expected an options object with replayCache/);
+    for (const bad of [null, true, "memory", {}]) expect(() => createKyaAuth({ replayCache: bad } as never)).toThrow(/seen\(\) function/);
+    expect(() => createKyaAgent({ credentialId: CRED, key: { kind: "evm", privateKey: EVM_PK } } as never)).toThrow(/replayCache/);
+    expect(() => createKyaAuth({ replayCache: false })).not.toThrow();
   });
 });
