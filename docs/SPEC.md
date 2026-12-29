@@ -798,14 +798,16 @@ evidence that cannot state sole vs joint signature) and `joint_min_signers` (saf
 none has a default (D-32), and invalid policy or options throw `KyaError` with `INVALID_INPUT`.
 The evidence carries the level, the CNPJ (numeric or alphanumeric, normalized), whether the signer
 matches a representative in it, how many distinct representatives signed, the authority (`sole`,
-`joint` or `unknown`), when the source state was observed (ISO 8601 with timezone), and optionally
+`joint` or `unknown`; `qsa-public` and `serpro` cannot state it, so `sole` at those levels is refused
+under either `unknown_authority`), when the source state was observed (ISO 8601 with timezone), and optionally
 `source` and `evidence_sha256` (`^[0-9a-f]{64}$`). No CPF or name travels in it. The verdict echoes
 `level` (or `null` when evidence or its level is invalid), normalized `cnpj` (or `null`), `source`
 (or `null`), `evidence_sha256` (or `null`), `age_seconds` (`>= 0`, or `null`), and every refusal
 reason in `problems`: invalid or null evidence, invalid level, invalid or mismatched CNPJ, signer
 mismatch, unreadable or timezone-less `observed_at`, invalid `evidence_sha256`, stale or future
 evidence (compared in milliseconds), level below minimum, unknown authority under `"refuse"`,
-invalid authority, and joint signature with invalid or too few signers.
+`sole` authority at `qsa-public` or `serpro` (whatever `unknown_authority` says), invalid authority,
+and joint signature with invalid or too few signers.
 
 **Fetching is the caller's.** The core never calls the Receita, Serpro or a junta; adapters, with
 their contracts and caches, belong to whoever verifies. A discovery manifest

@@ -78,18 +78,20 @@ describe("layered representation evidence (section 24)", () => {
       for (let j = 0; j < levels.length; j++) {
         const evLevel = levels[i]!;
         const minLevel = levels[j]!;
+        // "unknown" is valid at every level (qsa-public/serpro cannot state "sole"), so only the rank decides.
         const v = evaluateRepresentativeEvidence(
-          evidence({ level: evLevel, authority: "sole" }),
-          policy({ min_level: minLevel, unknown_authority: "refuse" }),
+          evidence({ level: evLevel, authority: "unknown" }),
+          policy({ min_level: minLevel, unknown_authority: "accept" }),
           opts(),
         );
         if (i >= j) {
           expect(v.ok, `${evLevel} >= ${minLevel}`).toBe(true);
           expect(v.level).toBe(evLevel);
+          expect(v.problems).toEqual([]);
         } else {
           expect(v.ok, `${evLevel} < ${minLevel}`).toBe(false);
           expect(v.level).toBe(evLevel);
-          expect(v.problems.join(" ")).toContain(`level ${evLevel} is below the required ${minLevel}`);
+          expect(v.problems).toEqual([`level ${evLevel} is below the required ${minLevel}`]);
         }
       }
     }
@@ -102,6 +104,34 @@ describe("layered representation evidence (section 24)", () => {
       opts(),
     );
     expect(v).toMatchObject({ ok: true, level: "registered-act", problems: [] });
+  });
+
+  it("accepts sole authority from the verifier's declared list under either unknown_authority", () => {
+    for (const unknown_authority of ["refuse", "accept"] as const) {
+      const v = evaluateRepresentativeEvidence(
+        evidence({ level: "declared", authority: "sole", signers_counted: 1 }),
+        policy({ min_level: "declared", unknown_authority }),
+        opts(),
+      );
+      expect(v, unknown_authority).toMatchObject({ ok: true, level: "declared", problems: [] });
+    }
+  });
+
+  it("refuses sole authority from qsa-public and serpro under any unknown_authority policy", () => {
+    for (const level of ["qsa-public", "serpro"] as const) {
+      for (const unknown_authority of ["refuse", "accept"] as const) {
+        const v = evaluateRepresentativeEvidence(
+          evidence({ level, authority: "sole", signers_counted: 1 }),
+          policy({ min_level: "qsa-public", unknown_authority }),
+          opts(),
+        );
+        expect(v.ok, `${level} / ${unknown_authority}`).toBe(false);
+        expect(v.level).toBe(level);
+        expect(v.problems).toEqual([
+          `${level} evidence cannot state sole signature authority; authority must be "unknown" for this level`,
+        ]);
+      }
+    }
   });
 
   it("refuses unknown authority when policy refuses it and accepts when policy accepts it", () => {

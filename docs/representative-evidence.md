@@ -58,7 +58,9 @@ Null or malformed evidence, invalid `level`, invalid or mismatched CNPJ (normali
 supporting numeric and alphanumeric CNPJs), invalid `evidence_sha256` (must match `^[0-9a-f]{64}$`
 when present), signer mismatch, `observed_at` without an ISO 8601 timezone, stale or future evidence
 (compared at millisecond resolution), level below minimum, invalid authority, unknown authority
-under `"refuse"`, and joint signature with invalid or too few signers all fail closed in `problems`.
+under `"refuse"`, `sole` authority at `qsa-public` or `serpro` (under `"accept"` too: those sources
+never state sole vs joint, so a `sole` from them is an integration error, not an upgrade), and joint
+signature with invalid or too few signers all fail closed in `problems`.
 No CPF or name travels in the evidence object; the caller does the matching and may attach the
 SHA-256 of the evidence package it holds for audit.
 

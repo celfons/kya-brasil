@@ -31,8 +31,15 @@ export const REPRESENTATIVE_ASSURANCE_RANK: Record<RepresentativeAssurance, numb
   "registered-act": 3,
 };
 
-/** How the evidence says the company is bound. `unknown` is what QSA and Serpro can state. */
+/**
+ * How the evidence says the company is bound. `unknown` is what QSA and Serpro can state: evidence
+ * at level `qsa-public` or `serpro` with `sole` is refused whatever the policy, since those sources
+ * never state signing authority. Only `declared` and `registered-act` may state `sole`.
+ */
 export type SigningAuthority = "sole" | "joint" | "unknown";
+
+/** Levels whose source cannot state sole signature: `sole` from them is refused, never upgraded. */
+const LEVELS_WITHOUT_SOLE_AUTHORITY: ReadonlySet<RepresentativeAssurance> = new Set(["qsa-public", "serpro"]);
 
 export interface RepresentativeEvidence {
   level: RepresentativeAssurance;
@@ -46,6 +53,10 @@ export interface RepresentativeEvidence {
   signer_matches: boolean;
   /** How many distinct representatives the evidence counts as having signed, signer included. */
   signers_counted: number;
+  /**
+   * Signing authority as the source states it. Must be `unknown` for `qsa-public` and `serpro`:
+   * `sole` at those levels is refused regardless of `policy.unknown_authority`.
+   */
   authority: SigningAuthority;
   /** When the source state was observed (ISO 8601 with timezone): QSA extraction date, Serpro answer, act issue. */
   observed_at: string;
@@ -65,6 +76,7 @@ export interface RepresentativeEvidencePolicy {
   /**
    * What to do when the evidence cannot state sole vs joint signature (QSA, Serpro):
    * "refuse" fails closed; "accept" takes the residual risk explicitly, in the verifier's code.
+   * "accept" applies to `unknown` only: it never admits `sole` from QSA or Serpro, which is refused.
    */
   unknown_authority: "refuse" | "accept";
   /** Distinct representatives required when the act says joint signature. Required, safe integer >= 2. */
@@ -131,6 +143,7 @@ function parseIsoWithTimezone(value: unknown): number | null {
  * `problems`: invalid/missing level (returns `level: null`), invalid or mismatched CNPJ, unreadable or
  * timezone-less `observed_at`, invalid `evidence_sha256`, a signer who does not match, evidence older
  * than the policy or beyond clock skew, a level below the minimum, unknown authority under `"refuse"`,
+ * sole authority at `qsa-public` or `serpro` (under any policy: those sources cannot state it),
  * invalid authority, and joint signature with invalid or too few signers are all refusals, each named
  * in `problems`.
  */
@@ -205,7 +218,11 @@ export function evaluateRepresentativeEvidence(
     if (policy.unknown_authority === "refuse") {
       problems.push("the evidence does not state sole or joint signature, and the policy refuses unknown authority");
     }
-  } else if (evidence.authority !== "sole") {
+  } else if (evidence.authority === "sole") {
+    if (level !== null && LEVELS_WITHOUT_SOLE_AUTHORITY.has(level)) {
+      problems.push(`${level} evidence cannot state sole signature authority; authority must be "unknown" for this level`);
+    }
+  } else {
     problems.push("authority must be sole, joint or unknown");
   }
 
