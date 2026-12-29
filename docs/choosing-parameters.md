@@ -46,7 +46,10 @@ business hours, and takes on average about 15 hours between the revocation reque
 - **Company will:** require the co-signature (`verifyCompanyWill`) and supply `representatives(cnpj)` from a
   source you trust. The CNPJ open data masks the partner's CPF (each mask matches 1,000 valid CPFs), has no
   partners for MEI and EI, and does not report signing authority limits or joint signature; it works as a filter,
-  not as proof (kya-icp, `analysis/qsa`). State the assurance level you require for the value at
-  stake with `evaluateRepresentativeEvidence` (SPEC section 24, `docs/representative-evidence.md`):
-  `declared`, `qsa-public`, `serpro` or `registered-act`, with the oldest evidence you accept and
-  what unknown sole-vs-joint authority means. None of it has a default.
+  not as proof (kya-icp, `analysis/qsa`). `evaluateRepresentativeEvidence` is called **separately** by the
+  verifier (there is no automatic integration inside `verifyCompanyWill`): run `verifyCompanyWill` first and
+  pass its `representatives_counted` as `signers_counted` alongside `expected_cnpj`, `now`, and the
+  evidence metadata. State the assurance level you require for the value at stake (SPEC section 24,
+  `docs/representative-evidence.md`): `declared`, `qsa-public`, `serpro` or `registered-act`, with the oldest
+  evidence you accept, clock skew, `joint_min_signers`, and what unknown sole-vs-joint authority means. None
+  of it has a default.

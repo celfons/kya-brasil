@@ -789,16 +789,23 @@ screening, not proof of powers), `serpro` (exact match, fresher, still no powers
 `registered-act` (act or certificate from the junta comercial, or RCPJ; powers, joint signature
 and limits).
 
-**Evaluation** (`evaluateRepresentativeEvidence` in core) is pure and fails closed. The verifier
-states `min_level`, `max_age_seconds`, `max_clock_skew_seconds`, `unknown_authority`
-(`"refuse"` or `"accept"`, for evidence that cannot state sole vs joint signature) and
-`joint_min_signers`; none has a default (D-32), and a policy that omits one is an error. The
-evidence carries the level, the CNPJ, whether the signer matches a representative in it, how many
-distinct representatives signed, the authority (`sole`, `joint` or `unknown`), when the source
-state was observed, and optionally the hash of the evidence package the caller holds. No CPF or
-name travels in it. The verdict is `ok`, the level reached, the evidence age and every refusal
-reason: level below the minimum, signer mismatch, stale or future evidence, unknown authority
-under `"refuse"`, joint signature with too few signers.
+**Evaluation** (`evaluateRepresentativeEvidence` in core) is pure and fails closed. It is called
+separately by the verifier (there is no automatic integration inside `verifyCompanyWill`): the
+verifier runs `verifyCompanyWill` and passes `representatives_counted` as `signers_counted`, along
+with `{ now, expected_cnpj }`. The verifier states `min_level`, `max_age_seconds` (safe integer `>= 0`),
+`max_clock_skew_seconds` (safe integer `>= 0`), `unknown_authority` (`"refuse"` or `"accept"`, for
+evidence that cannot state sole vs joint signature) and `joint_min_signers` (safe integer `>= 2`);
+none has a default (D-32), and invalid policy or options throw `KyaError` with `INVALID_INPUT`.
+The evidence carries the level, the CNPJ (numeric or alphanumeric, normalized), whether the signer
+matches a representative in it, how many distinct representatives signed, the authority (`sole`,
+`joint` or `unknown`), when the source state was observed (ISO 8601 with timezone), and optionally
+`source` and `evidence_sha256` (`^[0-9a-f]{64}$`). No CPF or name travels in it. The verdict echoes
+`level` (or `null` when evidence or its level is invalid), normalized `cnpj` (or `null`), `source`
+(or `null`), `evidence_sha256` (or `null`), `age_seconds` (`>= 0`, or `null`), and every refusal
+reason in `problems`: invalid or null evidence, invalid level, invalid or mismatched CNPJ, signer
+mismatch, unreadable or timezone-less `observed_at`, invalid `evidence_sha256`, stale or future
+evidence (compared in milliseconds), level below minimum, unknown authority under `"refuse"`,
+invalid authority, and joint signature with invalid or too few signers.
 
 **Fetching is the caller's.** The core never calls the Receita, Serpro or a junta; adapters, with
 their contracts and caches, belong to whoever verifies. A discovery manifest

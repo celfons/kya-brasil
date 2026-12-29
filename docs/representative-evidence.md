@@ -39,17 +39,28 @@ it accepts, and what unknown authority (sole vs joint, which QSA and Serpro cann
 | High, or first contact with no registry | `registered-act` | refuse; joint signature needs the stated number of distinct representatives co-signing (section 21) |
 
 These are suggestions for the verifier's policy, not library defaults: the library carries no
-level, age or threshold of its own (D-32), and `evaluateRepresentativeEvidence` refuses a policy
-that omits any of them. The verdict returns the level reached and every refusal reason, so a
-verifier can log *why* a mandate was accepted, not only that it was.
+level, age or threshold of its own (D-32), and `evaluateRepresentativeEvidence` refuses an invalid
+or incomplete policy or options (`now`, `expected_cnpj`) with `KyaError("INVALID_INPUT")`. The
+verdict echoes the level reached (`null` when evidence is null or its level is invalid), the
+normalized numeric or alphanumeric `cnpj`, `source`, validated `evidence_sha256`, `age_seconds`
+(`>= 0`, or `null`), and every refusal reason in `problems`, so a verifier can log *why* a mandate
+was accepted or refused, not only that it was.
 
 ## What is implemented, what is not
 
 Implemented in core (`representative-evidence.ts`): the level type and ranking, the evidence and
-policy shapes, and the pure evaluation — level below minimum, signer mismatch, stale or future
-evidence, unknown authority under "refuse", and joint signature with too few signers all fail
-closed, each named. No CPF or name travels in the evidence object; the caller does the matching
-and may attach the hash of the evidence package it holds for audit.
+policy shapes, and the pure evaluation — `evaluateRepresentativeEvidence(evidence, policy, { now, expected_cnpj })`
+is called **separately** by the verifier (there is no automatic integration inside
+`verifyCompanyWill`): the verifier calls `verifyCompanyWill` first and passes its
+`representatives_counted` as `signers_counted`.
+
+Null or malformed evidence, invalid `level`, invalid or mismatched CNPJ (normalized via `cnpj.ts`,
+supporting numeric and alphanumeric CNPJs), invalid `evidence_sha256` (must match `^[0-9a-f]{64}$`
+when present), signer mismatch, `observed_at` without an ISO 8601 timezone, stale or future evidence
+(compared at millisecond resolution), level below minimum, invalid authority, unknown authority
+under `"refuse"`, and joint signature with invalid or too few signers all fail closed in `problems`.
+No CPF or name travels in the evidence object; the caller does the matching and may attach the
+SHA-256 of the evidence package it holds for audit.
 
 Not implemented, deliberately: fetching. The core never calls the Receita, Serpro or a junta.
 Adapters belong to whoever has the contract and the cache: a QSA open-data adapter is the Pareto
