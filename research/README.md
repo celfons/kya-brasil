@@ -40,7 +40,7 @@ Not hypotheses and not in the pre-registration; reported apart from H1–H3 and 
 | [bench](bench) | latency and size of issuance, verification, co-signature, request signing and CRLs, on a test PKI | paper (performance) |
 | [study](study) | H3 protocol, ethics note and `analyze.py` for the kit's reports | H3 |
 | [integration](integration) | the kit's four tasks run on the reference solution, no participants: passes, lines, library calls, latency | paper (integration without participants, while H3 is deferred) |
-| [paper](paper) | `figuras.py`: the paper's figures and every number its text cites, from the results above | paper |
+| [paper](paper) | `figuras.py`: the paper's figures and every number its text cites, from the results above; [paper/supplement](paper/supplement): the journal article's supplementary material (formal-model details), archived with this library | paper |
 | [../docs/formal](../docs/formal) | Alloy models (`mandate.als`, `threats.als`, `conformance.als`) and the vector generator | H1 |
 | [../docs/vectors](../docs/vectors) | conformance and test vectors, also run by the core's tests | H1, SPEC |
 | [../packages/study-kit](../packages/study-kit) | `kya-study`, the case-study instrument, published on npm | H3 |
