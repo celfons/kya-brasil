@@ -64,6 +64,15 @@ describe("free routes", () => {
     expect(t).toContain("kya_check_action");
   });
 
+  it("serves the x402apis claim token only when configured", async () => {
+    expect((await call(app, env, "/.well-known/x402apis.json")).status).toBe(404);
+    const withClaim = { ...fakeEnv(), X402APIS_CLAIM: "x402apis_claim_test" } as AppEnv;
+    const app2 = buildHttpApp(withClaim);
+    const j = (await (await call(app2, withClaim, "/.well-known/x402apis.json")).json()) as { claim: string };
+    expect(j.claim).toBe("x402apis_claim_test");
+    expect(await (await call(app2, withClaim, "/.well-known/x402apis.txt")).text()).toBe("x402apis_claim_test");
+  });
+
   it("unknown credential is 404 and counts against the free tier", async () => {
     expect((await call(app, env, "/v1/agents/nope")).status).toBe(404);
     expect((await call(app, env, "/v1/agents/nope")).status).toBe(404);
