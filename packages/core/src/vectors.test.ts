@@ -26,7 +26,7 @@ async function generate() {
   const challenge = { issuer, challenge_id: "0f6e1c2a-6b1d-4c0e-9f9a-2b0b3c4d5e6f", agent, cnpj, mandate_sha256, expires_at: "2026-10-13T00:15:00.000Z" };
   const unsigned = buildCredential({ credential_id: "6d0b1c2e-1111-4222-8333-444455556666", agent, cnpj, legal_name: "ACME LTDA", registration_status: "ATIVA", certificate: { sha256: "3b7a0e5a1d9c8f2b6e4d1a0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a", subject: "CN=ACME LTDA:11222333000181, OU=AC Exemplo RFB, O=ICP-Brasil, C=BR", issuer: "CN=AC Exemplo RFB, O=ICP-Brasil, C=BR", signed_at: now.toISOString(), not_after: "2027-10-12T00:00:00.000Z" }, mandate, mandate_sha256, ttl_seconds: 90 * 86400, kyb, issuer, now });
   const credential = await signCredential(unsigned, priv, key.keyId, now);
-  const q = { action: "pay", amount: 80, currency: "USDC", counterparty: "33000167000101" };
+  const q = { action: "pay", amount: 80, currency: "USDC", counterparty: "33000167000101", now: new Date("2026-10-13T00:00:00.000Z") };
   const v = checkAction(mandate, q);
   const verdictBody: Record<string, unknown> = { credential_id: credential.credential_id, status: "active", allowed: v.allowed, reason: "inside the mandate", query: q, checks: v.checks, not_evaluated: v.not_evaluated, checked_at: now.toISOString() };
   const verdict = { ...verdictBody, attestation: await signAttestation(verdictBody, priv, key.keyId, `${issuer}/v1/verify`, now) };
@@ -55,7 +55,7 @@ describe("KYA Credential v1 test vectors", () => {
     expect(v.challenge.text).toContain(`mandate-sha256: ${v.credential.authorized_by.mandate_sha256}`);
     expect(await verifyMandateAuthorization(v.credential as Credential)).toBe("signed");
     expect(await verifyMandateAuthorization(v.tampered as Credential)).toBe("mismatch");
-    expect(checkAction(v.credential.mandate as Mandate, { action: "pay", amount: 80, currency: "USDC", counterparty: "33000167000101" }).allowed).toBe(true);
-    expect(checkAction(v.credential.mandate as Mandate, { action: "pay", amount: 8000, currency: "USDC" }).allowed).toBe(false);
+    expect(checkAction(v.credential.mandate as Mandate, { action: "pay", amount: 80, currency: "USDC", counterparty: "33000167000101", now: new Date("2026-10-13T00:00:00.000Z") }).allowed).toBe(true);
+    expect(checkAction(v.credential.mandate as Mandate, { action: "pay", amount: 8000, currency: "USDC", now: new Date("2026-10-13T00:00:00.000Z") }).allowed).toBe(false);
   });
 });
