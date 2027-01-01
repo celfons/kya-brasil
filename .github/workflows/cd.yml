@@ -5,7 +5,7 @@
 #
 # Required secrets per environment: PULUMI_ACCESS_TOKEN, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID,
 # PAY_TO. Optional: INTERNAL_API_KEY (fiat channel), CDP_API_KEY_ID / CDP_API_KEY_SECRET (mainnet facilitator).
-# Optional vars: WORKER_NAME, CNPJ_API_URL (own registration endpoint, D-23), REGISTRATION_CHECK (off to skip it, D-24), X402_NETWORK, FACILITATOR_URL, ISSUER_URL, GLAMA_CLAIM.
+# Optional vars: WORKER_NAME, CNPJ_API_URL (own registration endpoint, D-23), REGISTRATION_CHECK (off to skip it, D-24), X402_NETWORK, FACILITATOR_URL, ISSUER_URL, GLAMA_CLAIM, X402APIS_CLAIM.
 name: CD
 on:
   push:
@@ -50,6 +50,7 @@ jobs:
       FACILITATOR_URL: ${{ vars.FACILITATOR_URL || (matrix.stack == 'prod' && 'https://api.cdp.coinbase.com/platform/v2/x402' || 'https://x402.org/facilitator') }}
       ISSUER_URL: ${{ vars.ISSUER_URL }}
       GLAMA_CLAIM: ${{ vars.GLAMA_CLAIM }}
+      X402APIS_CLAIM: ${{ vars.X402APIS_CLAIM }}
       CNPJ_API_URL: ${{ vars.CNPJ_API_URL }}
       REGISTRATION_CHECK: ${{ vars.REGISTRATION_CHECK }}
     steps:
@@ -91,6 +92,7 @@ jobs:
           if [ -n "$CNPJ_API_URL" ]; then pulumi config set kya-br-agents:cnpjApiUrl "$CNPJ_API_URL"; else pulumi config rm kya-br-agents:cnpjApiUrl 2>/dev/null || true; fi
           if [ -n "$ISSUER_URL" ]; then pulumi config set kya-br-agents:issuerUrl "$ISSUER_URL"; else pulumi config rm kya-br-agents:issuerUrl 2>/dev/null || true; fi
           if [ -n "$GLAMA_CLAIM" ]; then pulumi config set kya-br-agents:glamaClaim "$GLAMA_CLAIM"; else pulumi config rm kya-br-agents:glamaClaim 2>/dev/null || true; fi
+          if [ -n "$X402APIS_CLAIM" ]; then pulumi config set kya-br-agents:x402apisClaim "$X402APIS_CLAIM"; else pulumi config rm kya-br-agents:x402apisClaim 2>/dev/null || true; fi
           if [ -n "$INTERNAL_API_KEY" ]; then pulumi config set --secret kya-br-agents:internalApiKey "$INTERNAL_API_KEY"; else pulumi config rm kya-br-agents:internalApiKey 2>/dev/null || true; fi
           if [ -n "$CDP_API_KEY_ID" ] && [ -n "$CDP_API_KEY_SECRET" ]; then
             pulumi config set --secret kya-br-agents:cdpApiKeyId "$CDP_API_KEY_ID"

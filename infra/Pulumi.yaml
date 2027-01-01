@@ -43,3 +43,4 @@ config:
 #   kya-br-agents:personHmacKeys       JSON {"1": "<base64 32 bytes>"}: HMAC keys for CPFs of person credentials (D-29, generated once by the CD)
 #   kya-br-agents:attestPreviousKeys   retired public keys, JSON
 #   kya-br-agents:glamaClaim           Glama connector claim token (/.well-known/glama.json)
+#   kya-br-agents:x402apisClaim        x402apis provider claim token (/.well-known/x402apis.json)

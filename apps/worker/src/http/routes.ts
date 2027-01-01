@@ -319,6 +319,10 @@ export function buildHttpApp(env: AppEnv, opts: { cloudProviders?: CloudSignatur
   app.get("/server.json", (c) => c.json(serverJson(originOf(c))));
   app.get("/icon.svg", (c) => c.body(ICON_SVG, 200, { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400" }));
   // Glama connector ownership proof (claim token issued by Glama for this hosting domain; public by design).
+  // x402apis provider ownership proof (claim token issued by x402apis for this hosting domain; public by design).
+  // Served as JSON and as plain text so either file form the claim page asks for carries the exact token.
+  app.get("/.well-known/x402apis.json", (c) => c.env.X402APIS_CLAIM ? c.json({ claim: c.env.X402APIS_CLAIM }, 200, { "cache-control": "public, max-age=3600" }) : c.json({ error: "NOT_FOUND" }, 404));
+  app.get("/.well-known/x402apis.txt", (c) => c.env.X402APIS_CLAIM ? c.text(c.env.X402APIS_CLAIM, 200, { "cache-control": "public, max-age=3600" }) : c.text("not found", 404));
   app.get("/.well-known/glama.json", (c) => c.json({ $schema: "https://glama.ai/mcp/schemas/connector.json", claim: c.env.GLAMA_CLAIM || "glama_claim_XE5wwVq25RzLcL2wRwUrwsL2WdLHfVqK" }, 200, { "cache-control": "public, max-age=3600" }));
   app.get("/status", async (c) => {
     const counts = await new Store(c.env.DB).counts().catch(() => ({}));

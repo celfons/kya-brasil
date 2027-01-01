@@ -42,6 +42,8 @@ const personHmacKeys = cfg.getSecret("personHmacKeys");
 const attestPreviousKeys = cfg.get("attestPreviousKeys");
 // Glama connector claim token for this domain (served at /.well-known/glama.json).
 const glamaClaim = cfg.get("glamaClaim");
+// x402apis provider claim token for this domain (served at /.well-known/x402apis.json/.txt).
+const x402apisClaim = cfg.get("x402apisClaim");
 const cfToken = new pulumi.Config("cloudflare").requireSecret("apiToken");
 
 const repoRoot = path.resolve(__dirname, "..");
@@ -157,6 +159,7 @@ if (attestPrivateKey) bindings.push({ type: "secret_text", name: "ATTEST_PRIVATE
 if (personHmacKeys) bindings.push({ type: "secret_text", name: "PERSON_HMAC_KEYS", text: personHmacKeys });
 if (attestPreviousKeys) bindings.push({ type: "plain_text", name: "ATTEST_PREVIOUS_KEYS", text: attestPreviousKeys });
 if (glamaClaim) bindings.push({ type: "plain_text", name: "GLAMA_CLAIM", text: glamaClaim });
+if (x402apisClaim) bindings.push({ type: "plain_text", name: "X402APIS_CLAIM", text: x402apisClaim });
 if (cdpApiKeyId && cdpApiKeySecret) {
   bindings.push({ type: "secret_text", name: "CDP_API_KEY_ID", text: cdpApiKeyId });
   bindings.push({ type: "secret_text", name: "CDP_API_KEY_SECRET", text: cdpApiKeySecret });
